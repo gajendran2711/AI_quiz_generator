@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Quiz Generator</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem 1rem;
+        }
+        .container { width: 100%; max-width: 640px; }
+        h1 {
+            text-align: center;
+            font-size: 1.75rem;
+            margin-bottom: 0.5rem;
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle { text-align: center; color: #94a3b8; margin-bottom: 2rem; font-size: 0.95rem; }
+
+        .card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.25rem;
+        }
+        label { display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 0.35rem; }
+        input, select {
+            width: 100%;
+            padding: 0.6rem 0.75rem;
+            border-radius: 8px;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: #e2e8f0;
+            font-size: 1rem;
+            margin-bottom: 1rem;
+        }
+        input:focus, select:focus { outline: none; border-color: #38bdf8; }
+
+        .btn {
+            width: 100%;
+            padding: 0.75rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .btn-primary { background: #38bdf8; color: #0f172a; }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .hidden { display: none !important; }
+
+        .progress { color: #94a3b8; text-align: center; font-size: 0.9rem; margin-bottom: 1rem; }
+
+        .question-text {
+            font-size: 1.15rem;
+            font-weight: 600;
+            margin-bottom: 1.25rem;
+            line-height: 1.4;
+        }
+        .options { display: flex; flex-direction: column; gap: 0.75rem; }
+        .option {
+            padding: 0.85rem 1rem;
+            border-radius: 8px;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: #e2e8f0;
+            cursor: pointer;
+            text-align: left;
+            font-size: 1rem;
+            transition: all 0.2s;
+        }
+        .option:hover:not(:disabled) { border-color: #38bdf8; }
+        .option.correct { border-color: #22c55e; background: #052e16; }
+        .option.wrong { border-color: #ef4444; background: #2a0a0a; }
+        .option:disabled { cursor: default; opacity: 0.7; }
+
+        .explanation {
+            margin-top: 1rem;
+            padding: 0.85rem;
+            border-radius: 8px;
+            background: #1e293b;
+            border-left: 3px solid #38bdf8;
+            font-size: 0.95rem;
+            line-height: 1.5;
+        }
+
+        .result-card { text-align: center; }
+        .score { font-size: 3rem; font-weight: 700; margin: 1rem 0; }
+        .score.good { color: #22c55e; }
+        .score.bad { color: #ef4444; }
+        .score.ok { color: #facc15; }
+
+        .error {
+            background: #2a0a0a;
+            border: 1px solid #ef4444;
+            color: #fecaca;
+            padding: 0.75rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            font-size: 0.95rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI Quiz Generator</h1>
+        <p class="subtitle">Generate and play quizzes powered by AI</p>
+
+        <div id="setup-view" class="card">
+            <label for="backend">Backend</label>
+            <select id="backend"><option value="openrouter">OpenRouter (free models)</option><option value="gemini">Gemini</option></select>
+
+            <label for="topic">Topic</label>
+            <input type="text" id="topic" placeholder="e.g. Operating Systems, React Hooks, World War II">
+
+            <div style="display:flex;gap:1rem;">
+                <div style="flex:1;">
+                    <label for="num_questions">Questions</label>
+                    <input type="number" id="num_questions" value="5" min="1" max="20">
+                </div>
+                <div style="flex:1;">
+                    <label for="difficulty">Difficulty</label>
+                    <select id="difficulty">
+                        <option value="easy">Easy</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="hard">Hard</option>
+                    </select>
+                </div>
+            </div>
+
+            <button class="btn btn-primary" id="generate-btn" onclick="startQuiz()">Generate Quiz</button>
+            <div id="setup-error" class="hidden"></div>
+        </div>
+
+        <div id="quiz-view" class="hidden">
+            <div class="progress" id="progress"></div>
+            <div class="card">
+                <div class="question-text" id="question-text"></div>
+                <div class="options" id="options"></div>
+                <div class="explanation hidden" id="explanation"></div>
+                <button class="btn btn-primary hidden" id="next-btn" onclick="nextQuestion()">Next</button>
+            </div>
+        </div>
+
+        <div id="result-view" class="card result-card hidden">
+            <h2>Quiz Complete</h2>
+            <div class="score" id="score"></div>
+            <p id="score-msg"></p>
+            <button class="btn btn-primary" style="margin-top:1rem;" onclick="reset()">Generate Another Quiz</button>
+        </div>
+    </div>
+
+    <script>
+        let quiz = null;
+        let current = 0;
+        let score = 0;
+        let answered = false;
+
+        async function startQuiz() {
+            const topic = document.getElementById('topic').value.trim();
+            const num = parseInt(document.getElementById('num_questions').value) || 5;
+            const difficulty = document.getElementById('difficulty').value;
+            const backend = document.getElementById('backend').value;
+            const errorEl = document.getElementById('setup-error');
+
+            errorEl.classList.add('hidden');
+
+            const btn = document.getElementById('generate-btn');
+            btn.disabled = true;
+            btn.textContent = 'Generating...';
+
+            try {
+                const res = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ topic, num_questions: num, difficulty, backend }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to generate quiz');
+                quiz = data.questions;
+                current = 0;
+                score = 0;
+                document.getElementById('setup-view').classList.add('hidden');
+                document.getElementById('result-view').classList.add('hidden');
+                document.getElementById('quiz-view').classList.remove('hidden');
+                showQuestion();
+            } catch (e) {
+                errorEl.textContent = e.message;
+                errorEl.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Generate Quiz';
+            }
+        }
+
+        function showQuestion() {
+            answered = false;
+            const q = quiz[current];
+            document.getElementById('progress').textContent = `Question ${current + 1} of ${quiz.length}`;
+            document.getElementById('question-text').textContent = q.question;
+            const optsEl = document.getElementById('options');
+            optsEl.innerHTML = '';
+            q.options.forEach((opt, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'option';
+                btn.textContent = opt;
+                btn.onclick = () => selectAnswer(i);
+                optsEl.appendChild(btn);
+            });
+            document.getElementById('explanation').classList.add('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+        }
+
+        function selectAnswer(idx) {
+            if (answered) return;
+            answered = true;
+            const q = quiz[current];
+            const correct = q.correct_index;
+            const opts = document.querySelectorAll('.option');
+            opts.forEach((btn, i) => {
+                btn.disabled = true;
+                if (i === correct) btn.classList.add('correct');
+                if (i === idx && i !== correct) btn.classList.add('wrong');
+            });
+            if (idx === correct) score++;
+            const exp = document.getElementById('explanation');
+            exp.innerHTML = `<strong>${idx === correct ? 'Correct!' : 'Wrong.'}</strong> ${q.explanation ? q.explanation : ''}`;
+            exp.classList.remove('hidden');
+            document.getElementById('next-btn').classList.remove('hidden');
+        }
+
+        function nextQuestion() {
+            current++;
+            if (current >= quiz.length) {
+                showResult();
+            } else {
+                showQuestion();
+            }
+        }
+
+        function showResult() {
+            document.getElementById('quiz-view').classList.add('hidden');
+            const resultView = document.getElementById('result-view');
+            resultView.classList.remove('hidden');
+            resultView.classList.remove('hidden');
+            const pct = Math.round((score / quiz.length) * 100);
+            const scoreEl = document.getElementById('score');
+            scoreEl.textContent = `${score} / ${quiz.length} (${pct}%)`;
+            scoreEl.className = 'score ' + (pct >= 80 ? 'good' : pct >= 50 ? 'ok' : 'bad');
+            document.getElementById('score-msg').textContent = pct >= 80 ? 'Great job!' : pct >= 50 ? 'Good effort!' : 'Keep practicing!';
+        }
+
+        function reset() {
+            quiz = null;
+            current = 0;
+            score = 0;
+            document.getElementById('result-view').classList.add('hidden');
+            document.getElementById('quiz-view').classList.add('hidden');
+            document.getElementById('setup-view').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
